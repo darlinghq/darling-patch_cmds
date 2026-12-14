@@ -1,4 +1,4 @@
-.\"	$OpenBSD: patch.1,v 1.25 2009/02/08 17:33:01 jmc Exp $
+.\"-
 .\" Copyright 1986, Larry Wall
 .\"
 .\" Redistribution and use in source and binary forms, with or without
@@ -19,31 +19,37 @@
 .\" OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
 .\" SUCH DAMAGE.
 .\"
-.Dd $Mdocdate: February 8 2009 $
+.\" $OpenBSD: patch.1,v 1.27 2014/04/15 06:26:54 jmc Exp $
+.\" $FreeBSD$
+.Dd April 27, 2022
 .Dt PATCH 1
 .Os
 .Sh NAME
 .Nm patch
 .Nd apply a diff file to an original
 .Sh SYNOPSIS
-.Nm patch
+.Nm
 .Bk -words
 .Op Fl bCcEeflNnRstuv
 .Op Fl B Ar backup-prefix
 .Op Fl D Ar symbol
 .Op Fl d Ar directory
+.Op Fl g Ar vcs-option
 .Op Fl F Ar max-fuzz
 .Op Fl i Ar patchfile
 .Op Fl o Ar out-file
 .Op Fl p Ar strip-count
 .Op Fl r Ar rej-name
-.Op Fl V Cm t | nil | never
+.Op Fl T | Fl Z
+.Op Fl V Cm t | nil | never | none
 .Op Fl x Ar number
+.Op Fl Y Ar prefix
 .Op Fl z Ar backup-ext
+.Op Fl Fl quoting-style Ar style
 .Op Fl Fl posix
 .Op Ar origfile Op Ar patchfile
 .Ek
-.Nm patch
+.Nm
 .Pf \*(Lt Ar patchfile
 .Sh DESCRIPTION
 .Nm
@@ -102,10 +108,39 @@ unless the file already has a numbered backup, in which case a numbered
 backup is made.
 This is equivalent to specifying
 .Qo Fl V Cm existing Qc .
+.\" This option is currently the default, unless
+.\" .Fl -posix
+.\" is specified.
+.It Fl -backup-if-mismatch
+Save a backup copy of the file before it is modified, but only if a mismatch
+was encountered.
+Specifically, this will create a backup file if a hunk failed to apply, or if
+fuzz was required to apply one or more hunks.
+As with the
+.Fl b
+option,
+.Fl -backup-if-mismatch
+will use the
+.Cm existing
+format that is accepted by the
+.Fl V
+option when a backup is to be created.
+.Pp
+If backups were otherwise requested with the
+.Fl b
+option, then this option has no effect.
+.Pp
 This option is currently the default, unless
 .Fl -posix
 is specified.
-.It Fl C , Fl Fl check
+.It Fl -no-backup-if-mismatch
+This option negates
+.Fl -backup-if-mismatch ,
+creating backups for every file unless backups have been disabled with
+.Fl -posix
+or
+.Fl V Cm none .
+.It Fl C , Fl Fl check , Fl Fl dry-run
 Checks that the patch would apply cleanly, but does not modify anything.
 .It Fl c , Fl Fl context
 Forces
@@ -131,7 +166,7 @@ and the argument.
 Causes
 .Nm
 to interpret the next argument as a directory,
-and change working directory to it before doing anything else.
+and change the working directory to it before doing anything else.
 .It Fl E , Fl Fl remove-empty-files
 Causes
 .Nm
@@ -160,20 +195,66 @@ Forces
 to assume that the user knows exactly what he or she is doing, and to not
 ask any questions.
 It assumes the following:
-skip patches for which a file to patch can't be found;
+skip patches for which a file to patch cannot be found;
 patch files even though they have the wrong version for the
-.Qq Prereq:
+.Qq Prereq :
 line in the patch;
 and assume that patches are not reversed even if they look like they are.
 This option does not suppress commentary; use
 .Fl s
 for that.
+.It Fl g Ar vcs-option , Fl -get Ar vcs-option
+Causes
+.Nm
+to consult some version control systems for missing or read-only files.
+This version of
+.Nm
+has limited, detect-only support for SCCS and ClearCase, but full support for
+RCS and Perforce.
+.Pp
+If
+.Ar vcs-option
+is set to 0, then
+.Nm
+will not consult any version control system.
+This is the default behavior, unless overruled by setting the
+.Ev PATCH_GET
+environment variable.
+.Pp
+If
+.Ar vcs-option
+is set to a negative number, then
+.Nm
+will prompt to confirm that it is OK to checkout each file that is detected
+under a supported version control system.
+.Pp
+If
+.Ar vcs-option
+is set to a positive number, then
+.Nm
+will not prompt before checking out each file that is detected under a supported
+version control system.
+.Pp
+Note that one must be in the root directory of the repository in order for
+.Fl -get
+to work, unless
+.Nm
+is operating in a Perforce workspace.
+.Pp
+The
+.Fl -get
+option may also influence how a filename is chosen.
+See
+.Sx Filename Determination
+below for details.
+.It Fl -help
+Print a help message and exit.
 .It Xo
 .Fl i Ar patchfile ,
 .Fl Fl input Ar patchfile
 .Xc
 Causes the next argument to be interpreted as the input file name
-(i.e. a patchfile).
+(i.e., a patchfile).
 This option may be specified multiple times.
 .It Fl l , Fl Fl ignore-whitespace
 Causes the pattern matching to be done loosely, in case the tabs and
@@ -239,11 +320,40 @@ Whatever you end up with is looked for either in the current directory,
 or the directory specified by the
 .Fl d
 option.
+.It Fl -quoting-style Ar style
+Controls how
+.Nm
+writes out filenames to the console.
+The valid values for
+.Ar style
+are:
+.Bl -tag -width Ds -offset indent
+.It Cm literal
+Write filenames without any special quoting.
+.It Cm shell
+Quote filenames if they contain shell metacharacters, or other characters that
+may be problematic, e.g., spaces.
+.It Cm shell-always
+Always quote filenames as if they contain shell metacharacters or other
+problematic characters.
+.It Cm c
+Quote filenames as if they are a C style string.
+.It Cm escape
+Does the same as
+.Cm c ,
+except quotes will be omitted.
+.El
+.Pp
+The default quoting option is
+.Cm shell ,
+unless
+.Ev QUOTING_STYLE
+is set.
 .It Fl R , Fl Fl reverse
 Tells
 .Nm
 that this patch was created with the old and new files swapped.
-(Yes, I'm afraid that does happen occasionally, human nature being what it
+(Yes, I am afraid that does happen occasionally, human nature being what it
 is.)
 .Nm
 will attempt to swap each hunk around before applying it.
@@ -259,9 +369,9 @@ will reverse the hunk to see if it can be applied that way.
 If it can, you will be asked if you want to have the
 .Fl R
 option set.
-If it can't, the patch will continue to be applied normally.
+If it cannot, the patch will continue to be applied normally.
 (Note: this method cannot detect a reversed patch if it is a normal diff
-and if the first command is an append (i.e. it should have been a delete)
+and if the first command is an append (i.e., it should have been a delete)
 since appends always succeed, due to the fact that a null context will match
 anywhere.
 Luckily, most patches add or change lines rather than delete them, so most
@@ -279,14 +389,33 @@ Causes the next argument to be interpreted as the reject file name.
 Makes
 .Nm
 do its work silently, unless an error occurs.
+.It Fl T , Fl Fl set-time
+Tells
+.Nm
+to set the access and modification times of the output file based on timestamps
+included in the diff's header.
+The
+.Fl T
+option will force
+.Nm
+to assume the timestamps provided are in the system's local timezone, unless a
+timezone offset is present in the timstamp.
+.Pp
+.Nm
+will not change the times on the output file unless the original file's
+timestamp matches the proper file's timestamp in the diff header and the patch
+context matched the original file with neither fuzz nor offsets.
+Both of these caveats are ignored if the
+.Fl f
+flag has been specified.
 .It Fl t , Fl Fl batch
 Similar to
 .Fl f ,
 in that it suppresses questions, but makes some different assumptions:
-skip patches for which a file to patch can't be found (the same as
+skip patches for which a file to patch cannot be found (the same as
 .Fl f ) ;
 skip patches for which the file has the wrong version for the
-.Qq Prereq:
+.Qq Prereq :
 line in the patch;
 and assume that patches are reversed if they look like they are.
 .It Fl u , Fl Fl unified
@@ -294,8 +423,8 @@ Forces
 .Nm
 to interpret the patch file as a unified context diff (a unidiff).
 .It Xo
-.Fl V Cm t | nil | never ,
-.Fl Fl version-control Cm t | nil | never
+.Fl V Cm t | nil | never | none ,
+.Fl Fl version-control Cm t | nil | never | none
 .Xc
 Causes the next argument to be interpreted as a method for creating
 backup file names.
@@ -326,6 +455,8 @@ Make numbered backups of files that already have them,
 simple backups of the others.
 .It Cm never , simple
 Always make simple backups.
+.It Cm none
+Do not make backups.
 .El
 .It Fl v , Fl Fl version
 Causes
@@ -338,6 +469,33 @@ to print out its revision header and patch level.
 Sets internal debugging flags, and is of interest only to
 .Nm
 patchers.
+.It Fl Y Ar prefix , Fl -basename-prefix Ar prefix
+Prepend
+.Ar prefix
+to the basename of the file to be backed up.
+For example, specifying
+.Dq -Y 0_
+when patching a file
+.Pa /u/howard/src/blurfl/blurfl.c
+will create the backup at
+.Pa /u/howard/src/blurfl/0_blurfl.c.orig .
+.It Fl Z , Fl Fl set-utc
+Tells
+.Nm
+to set the access and modification times of the output file based on timestamps
+included in the diff's header.
+The
+.Fl Z
+option will force
+.Nm
+to assume the timestamps provided are in UTC unless the timezone offset is
+present in the timstamp.
+Note that the caveats described with the
+.Fl T
+option about when the output file's modification time is changed also apply to
+the
+.Fl Z
+option.
 .It Xo
 .Fl z Ar backup-ext ,
 .Fl Fl suffix Ar backup-ext
@@ -365,7 +523,7 @@ will try to skip any leading garbage, apply the diff,
 and then skip any trailing garbage.
 Thus you could feed an article or message containing a
 diff listing to
-.Nm patch ,
+.Nm ,
 and it should work.
 If the entire diff is indented by a consistent amount,
 this will be taken into account.
@@ -383,13 +541,13 @@ given in the hunk.
 First
 .Nm
 looks for a place where all lines of the context match.
-If no such place is found, and it's a context diff, and the maximum fuzz factor
+If no such place is found, and it is a context diff, and the maximum fuzz factor
 is set to 1 or more, then another scan takes place ignoring the first and last
 line of context.
 If that fails, and the maximum fuzz factor is set to 2 or more,
 the first two and last two lines of context are ignored,
 and another scan is made.
-.Pq The default maximum fuzz factor is 2.
+.Pq The default maximum fuzz factor is 2 .
 .Pp
 If
 .Nm
@@ -446,7 +604,7 @@ and the
 file is specified in the line beginning with
 .Qq +++ .
 If there is an
-.Qq Index:
+.Qq Index :
 line in the leading garbage (regardless of the diff type),
 .Nm
 will use the file name from that line as the
@@ -468,6 +626,21 @@ mode, the first of the
 and
 .Dq index
 file names that exist is used.
+.It
+If
+.Nm
+is not operating in strict
+.St -p1003.1-2008
+mode, and a non-zero
+.Fl -get
+argument has been supplied, then
+.Nm
+will choose one of the
+.Dq index ,
+.Dq old
+or
+.Dq new
+filenames that are detected to exist under a version control system.
 Otherwise,
 .Nm
 will examine either the
@@ -478,15 +651,6 @@ file names or, for a non-context diff, the
 .Dq index
 file name, and choose the file name with the fewest path components,
 the shortest basename, and the shortest total file name length (in that order).
-.It
-If no file exists,
-.Nm
-checks for the existence of the files in an SCCS or RCS directory
-(using the appropriate prefix or suffix) using the criteria specified
-above.
-If found,
-.Nm
-will attempt to get or check out the file.
 .It
 If no suitable file was found to patch, the patch file is a context or
 unified diff, and the old file was zero length, the new file name is
@@ -549,13 +713,13 @@ First, you can save people a lot of grief by keeping a
 file which is patched to increment the patch level as the first diff in the
 patch file you send out.
 If you put a
-.Qq Prereq:
-line in with the patch, it won't let them apply
+.Qq Prereq :
+line in with the patch, it will not let them apply
 patches out of order without some warning.
 .Pp
-Second, make sure you've specified the file names right, either in a
+Second, make sure you have specified the file names right, either in a
 context diff header, or with an
-.Qq Index:
+.Qq Index :
 line.
 If you are patching something in a subdirectory, be sure to tell the patch
 user to specify a
@@ -564,8 +728,10 @@ option as needed.
 .Pp
 Third, you can create a file by sending out a diff that compares a
 null file to the file you want to create.
-This will only work if the file you want to create doesn't exist already in
-the target directory.
+If the file you want to create already exists in the target directory when the
+diff is applied, then
+.Nm
+will identify the patch as potentially reversed and offer to reverse the patch.
 .Pp
 Fourth, take care not to send out reversed patches, since it makes people wonder
 whether they already applied the patch.
@@ -575,12 +741,28 @@ one file, it is probably wiser to group related patches into separate files in
 case something goes haywire.
 .Sh ENVIRONMENT
 .Bl -tag -width "PATCH_VERSION_CONTROL" -compact
+.It Ev PATCH_GET
+Specifies the default version control behavior.
+See the description of
+.Fl -get
+for valid values.
+.It Ev PATCH_VERBOSE
+Specifies the default verbosity of
+.Nm .
+Setting
+.Ev PATCH_VERBOSE
+to a non-zero integer will enable verbosity.
 .It Ev POSIXLY_CORRECT
 When set,
 .Nm
 behaves as if the
 .Fl Fl posix
 option has been specified.
+.It Ev QUOTING_STYLE
+Specifies the default quoting style.
+See the description of
+.Fl -quoting-style
+for valid values.
 .It Ev SIMPLE_BACKUP_SUFFIX
 Extension to use for backup file names instead of
 .Qq .orig .
@@ -603,6 +785,22 @@ used to read input when
 .Nm
 prompts the user
 .El
+.Sh EXIT STATUS
+The
+.Nm
+utility exits with one of the following values:
+.Pp
+.Bl -tag -width Ds -offset indent -compact
+.It 0
+Successful completion.
+.It 1
+One or more lines were written to a reject file.
+.It \*(Gt1
+An error occurred.
+.El
+.Pp
+When applying a set of patches in a loop it behooves you to check this
+exit status so you do not apply a later patch to a partially patched file.
 .Sh DIAGNOSTICS
 Too many to list here, but generally indicative that
 .Nm
@@ -614,22 +812,6 @@ indicates that there is unprocessed text in the patch file and that
 .Nm
 is attempting to intuit whether there is a patch in that text and, if so,
 what kind of patch it is.
-.Pp
-The
-.Nm
-utility exits with one of the following values:
-.Pp
-.Bl -tag -width Ds -compact -offset indent
-.It \&0
-Successful completion.
-.It \&1
-One or more lines were written to a reject file.
-.It \*[Gt]\&1
-An error occurred.
-.El
-.Pp
-When applying a set of patches in a loop it behooves you to check this
-exit status so you don't apply a later patch to a partially patched file.
 .Sh SEE ALSO
 .Xr diff 1
 .Sh STANDARDS
@@ -637,13 +819,10 @@ The
 .Nm
 utility is compliant with the
 .St -p1003.1-2008
-specification
-(except as detailed above for the
+specification,
+except as detailed above for the
 .Fl -posix
-option),
-though the presence of
-.Nm
-itself is optional.
+option.
 .Pp
 The flags
 .Op Fl BCEFfstVvxz
@@ -692,7 +871,7 @@ If code has been duplicated (for instance with #ifdef OLDCODE ... #else ...
 is incapable of patching both versions, and, if it works at all, will likely
 patch the wrong one, and tell you that it succeeded to boot.
 .Pp
-If you apply a patch you've already applied,
+If you apply a patch you have already applied,
 .Nm
 will think it is a reversed patch, and offer to un-apply the patch.
 This could be construed as a feature.
