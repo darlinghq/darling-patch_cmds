@@ -1,8 +1,4 @@
-/*	$OpenBSD: util.h,v 1.15 2005/06/20 07:14:06 otto Exp $	*/
-
-/*
- * patch - a program to apply diffs to original files
- * 
+/*-
  * Copyright 1986, Larry Wall
  * 
  * Redistribution and use in source and binary forms, with or without
@@ -22,14 +18,26 @@
  * OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  * SUCH DAMAGE.
  * 
+ * patch - a program to apply diffs to original files
+ *
  * -C option added in 1998, original code by Marc Espie, based on FreeBSD
  * behaviour
+ *
+ * $OpenBSD: util.h,v 1.16 2014/12/13 10:31:07 tobias Exp $
+ * $FreeBSD$
  */
 
+#ifdef __APPLE__
+char		*fetchname(const char *, bool *, int, const char **);
+#else
 char		*fetchname(const char *, bool *, int);
-char		*checked_in(char *);
+#endif
 int		backup_file(const char *);
+#ifdef __APPLE__
+int		move_file(const char *, const char *, bool);
+#else
 int		move_file(const char *, const char *);
+#endif
 int		copy_file(const char *, const char *);
 void		say(const char *, ...)
 		    __attribute__((__format__(__printf__, 1, 2)));
@@ -40,11 +48,19 @@ void		pfatal(const char *, ...)
 void		ask(const char *, ...)
 		    __attribute__((__format__(__printf__, 1, 2)));
 char		*savestr(const char *);
+#ifdef __APPLE__
+char		*saveline(const char *, size_t, size_t *);
+#endif
+char		*xstrdup(const char *);
 void		set_signals(int);
 void		ignore_signals(void);
 void		makedirs(const char *, bool);
 void		version(void);
 void		my_exit(int) __attribute__((noreturn));
+
+#ifdef __APPLE__
+const char	*quoted_name(const char *filename);
+#endif
 
 /* in mkpath.c */
 extern int mkpath(char *);
